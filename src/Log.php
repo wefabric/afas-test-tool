@@ -6,13 +6,27 @@ namespace AfasTest;
 
 final class Log
 {
+    private static ?string $directory = null;
+
+    public static function writeTo(string $directory): void
+    {
+        self::$directory = $directory;
+    }
+
+    public static function path(): string
+    {
+        $directory = self::$directory ?? dirname(__DIR__) . '/var/log';
+
+        return "{$directory}/afas-test.log";
+    }
+
     /** @param array<string, scalar|null> $context */
     public static function error(string $event, array $context = []): void
     {
-        $directory = dirname(__DIR__) . '/var/log';
+        $path = self::path();
 
-        if (! is_dir($directory)) {
-            mkdir($directory, 0700, true);
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0700, true);
         }
 
         $line = json_encode(
@@ -25,7 +39,7 @@ final class Log
         );
 
         file_put_contents(
-            "{$directory}/afas-test.log",
+            $path,
             Secrets::redact((string) $line) . PHP_EOL,
             FILE_APPEND | LOCK_EX,
         );

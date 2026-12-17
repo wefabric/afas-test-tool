@@ -179,8 +179,9 @@ Lukt de verbinding niet, vraag dan:
 ## Projectstructuur
 
 ```text
-public/index.php           Webinterface: toegangscontrole, CSRF, afhandeling van de drie tests
+public/index.php           Webinterface: CSRF en afhandeling van de drie tests
 templates/                 HTML van de pagina en de resultaten
+src/LocalAccess.php        Alleen verzoeken vanaf de eigen computer toestaan
 src/Config.php             Laden en valideren van .env
 src/EnvironmentType.php    Productie, test of accept, en de bijbehorende host
 src/OAuthClient.php        Client credentials flow, tokenbeheer, DPoP-nonce
@@ -190,7 +191,26 @@ src/DpopKey.php            DPoP-sleutel en ES256-proofs
 src/AfasException.php      Vertaling van fouten naar diagnose en advies
 src/TestRunner.php         Voert de drie tests uit en bereidt de resultaten voor
 src/Secrets.php, Log.php   Maskeren van gevoelige waarden en foutlog
+tests/Mock/server.php      Nagebootste AFAS-API voor de tests
+tests/Unit, tests/Feature  De tests zelf
 ```
+
+## Ontwikkelen en testen
+
+```bash
+composer test               # met Herd: php85 "$(which composer)" test
+```
+
+De tests maken geen verbinding met AFAS en hebben geen `.env` nodig. Ze starten zelf een nagebootste AFAS-API op een vrije poort van `127.0.0.1`. Die volgt de AFAS-documentatie voor het tokenendpoint, DPoP, GetConnectors en metainfo, en controleert DPoP-proofs met een losse JWT-bibliotheek ([firebase/php-jwt](https://github.com/firebase/php-jwt)).
+
+Wat de tests controleren:
+
+* **Configuratie:** validatie van alle variabelen, de host per omgevingstype en de suggesties bij een omgevingscode als `O12345AA`.
+* **OAuth:** de tokenaanvraag (`client_secret_post`, form-encoded, geen scope), de controle via `/metainfo`, en DPoP met beide nonce-uitdagingen en een token dat aan de sleutel gebonden is.
+* **GetConnector en metadata:** paginering, sortering, veldanalyse en de diagnose bij 404, 429, 500 (niet gekoppeld, geblokkeerd, onbekend veld) en 503.
+* **Beveiliging:** de HTTP-client weigert andere hosts, `http` in plaats van `https` en POST buiten het tokenendpoint; alleen lokale verzoeken worden toegelaten; en in de gerenderde pagina en de log staan nooit client ID, client secret, tokens of DPoP-proofs.
+
+GitHub Actions draait bij elke push dezelfde tests op PHP 8.5.
 
 ## Bronnen
 

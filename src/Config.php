@@ -6,12 +6,15 @@ namespace AfasTest;
 
 use Dotenv\Dotenv;
 use Dotenv\Exception\ExceptionInterface;
+use InvalidArgumentException;
 use SensitiveParameter;
+use Uri\Rfc3986\Uri;
 
 final readonly class Config
 {
     private const string GET_CONNECTOR_PATTERN = '/^[A-Za-z0-9_.-]{1,100}$/';
 
+    /** @param ?string $localBaseUrl Only for tests: points the clients at a mock server on this computer. */
     public function __construct(
         public string $environment,
         public EnvironmentType $environmentType,
@@ -19,7 +22,12 @@ final readonly class Config
         #[SensitiveParameter] public string $clientSecret,
         public string $getConnector,
         public bool $useDpop,
+        private ?string $localBaseUrl = null,
     ) {
+        if ($localBaseUrl !== null) {
+            self::assertLocal($localBaseUrl);
+        }
+
         Secrets::register($clientId);
         Secrets::register($clientSecret);
     }
@@ -41,6 +49,12 @@ final readonly class Config
             ]);
         }
 
+        return self::fromArray($values);
+    }
+
+    /** @param array<string, ?string> $values */
+    public static function fromArray(#[SensitiveParameter] array $values): self
+    {
         $read = fn (string $key): string => trim((string) ($values[$key] ?? ''));
 
         $environment = $read('AFAS_ENVIRONMENT');
@@ -65,10 +79,9 @@ final readonly class Config
 
         return new self($environment, $environmentType, $clientId, $clientSecret, $getConnector, (bool) $useDpop);
     }
-
     public function baseUrl(): string
     {
-        return "https://{$this->environment}.{$this->environmentType->hostLabel()}.afas.online/ProfitRestServices";
+        return $this->localBaseUrl ?? "https://{$this->environment}.{$this->environmentType->hostLabel()}.afas.online/ProfitRestServices";
     }
 
     public function tokenUrl(): string
@@ -124,6 +137,19 @@ final readonly class Config
         $values = implode(', ', EnvironmentType::values());
 
         return "AFAS_ENVIRONMENT_TYPE moet een van deze waarden zijn: {$values}. Laat de regel leeg of weg voor productie.";
+    }
+
+    private static function assertLocal(string $url): void
+    {
+        $uri = Uri::parse($url);
+
+        if ($uri?->getScheme() !== 'http') {
+            throw new InvalidArgumentException('Een lokale basis-URL moet met http:// beginnen.');
+        }
+
+        if (! in_array($uri->getHost(), ['127.0.0.1', 'localhost'], true)) {
+            throw new InvalidArgumentException('Een lokale basis-URL mag alleen naar 127.0.0.1 of localhost wijzen.');
+        }
     }
 
     private static function clientIdProblem(string $clientId): ?string

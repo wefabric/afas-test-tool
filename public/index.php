@@ -6,6 +6,7 @@ use AfasTest\ActionResult;
 use AfasTest\AfasClient;
 use AfasTest\Config;
 use AfasTest\ConfigException;
+use AfasTest\LocalAccess;
 use AfasTest\Log;
 use AfasTest\TestRunner;
 
@@ -22,7 +23,10 @@ header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
-if (! isLocalRequest($_SERVER)) {
+// Loaded directly, so the check also runs before the dependencies are installed.
+require_once "{$projectRoot}/src/LocalAccess.php";
+
+if (! LocalAccess::allows($_SERVER)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
     echo "Deze testomgeving is alleen lokaal bereikbaar (via localhost of 127.0.0.1).\n";
@@ -99,26 +103,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 session_write_close();
 
 require "{$projectRoot}/templates/page.php";
-
-/** @param array<string, mixed> $server */
-function isLocalRequest(array $server): bool
-{
-    $remoteAddress = (string) ($server['REMOTE_ADDR'] ?? '');
-
-    if (! in_array($remoteAddress, ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)) {
-        return false;
-    }
-
-    // Checking the Host header as well blocks DNS rebinding from a website in the browser.
-    $host = strtolower((string) ($server['HTTP_HOST'] ?? ''));
-    $hostname = preg_replace('/:\d+$/', '', $host);
-
-    if (in_array($hostname, ['localhost', '127.0.0.1', '[::1]'], true)) {
-        return true;
-    }
-
-    return str_ends_with($hostname, '.localhost') || str_ends_with($hostname, '.test');
-}
 
 /** @param array<string, mixed> $input */
 function rejectionReason(array $input, ?Config $config, string $csrfToken): ?string
